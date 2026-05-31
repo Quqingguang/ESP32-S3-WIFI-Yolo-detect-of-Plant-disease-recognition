@@ -25,11 +25,11 @@
 D:\ProDemo\Final3\
 ├── platformio.ini                          # PlatformIO 编译配置文件
 ├── .gitignore                              # Git 忽略规则
-├── PROJECT_INFO.md                         # 本文件（项目文档）
+├── README.md                               # 本文件（项目文档）
 │
-├── lib/                                    # 📦 自定义库（非标准库依赖）
-│   ├── espressif__esp32-camera/            # 摄像头驱动库（espressif 官方，自定义修改版）
-│   └── espressif__esp_jpeg/                # JPEG 编解码库（espressif 官方，自定义修改版）
+├── lib/                                    # 📦 PlatformIO 管理的外部库
+│   ├── espressif__esp32-camera/            # 摄像头驱动库（espressif 官方）
+│   └── espressif__esp_jpeg/                # JPEG 编解码库
 │
 ├── src/                                    # 📂 **核心源代码目录**
 │   │
@@ -43,49 +43,39 @@ D:\ProDemo\Final3\
 │   │   └── User_Setup.h                    # TFT_eSPI 库的板级配置
 │   │
 │   ├── device/                             # 💻 设备驱动层
-│   │   ├── lcd_driver.h                    # LCD 驱动头文件
-│   │   ├── lcd_driver.cpp                  # LCD 驱动实现（ILI9341 + JPEG 显示 + LVGL 接口）
-│   │   ├── touch_driver.h                  # 触摸驱动头文件
-│   │   ├── touch_driver.cpp                # 触摸驱动实现（FT6236 I2C 读取 + 手势识别）
-│   │   ├── camera_driver.h                 # 摄像头驱动头文件
-│   │   ├── camera_driver.cpp               # 摄像头驱动实现（OV5640 帧捕获 + 参数调节）
-│   │   ├── audio_driver.h                  # 音频驱动头文件
-│   │   ├── audio_driver.cpp                # 音频驱动实现（I2S MIC/扬声器 + 语音识别任务）
-│   │   ├── battery_driver.h                # 电池驱动头文件
-│   │   ├── battery_driver.cpp              # 电池驱动实现（ADC 电压读取 + 百分比计算）
-│   │   ├── sd_card_driver.h                # SD 卡驱动头文件
-│   │   ├── sd_card_driver.cpp              # SD 卡驱动实现（SdFat 独立 SPI + 文件缓存）
-│   │   ├── wifi_manager.h                  # WiFi 管理器头文件
-│   │   ├── wifi_manager.cpp                # WiFi 管理器实现（多热点切换 + 断线重连）
-│   │   └── chinese_font.h                  # 中文字体点阵数据（备用）
+│   │   ├── lcd_driver.h / .cpp             # LCD 驱动（ILI9341 + JPEG 显示 + LVGL 接口）
+│   │   ├── touch_driver.h / .cpp           # 触摸驱动（FT6236 I2C 读取 + 手势识别）
+│   │   ├── camera_driver.h / .cpp          # 摄像头驱动（OV2640 帧捕获 + 参数调节）
+│   │   ├── audio_driver.h / .cpp           # 音频驱动（I2S MIC/扬声器 + 语音识别任务）
+│   │   ├── battery_driver.h / .cpp         # 电池驱动（ADC 电压读取 + 百分比计算）
+│   │   ├── sd_card_driver.h / .cpp         # SD 卡驱动（SdFat 独立 SPI + 文件缓存）
+│   │   ├── wifi_manager.h / .cpp           # WiFi 管理器（多热点切换 + 断线重连）
+│   │   ├── cn_font.h                       # 中文字体 LVGL 字体声明
+│   │   └── cn_font.c                       # ⭐ 自定义字体数据（lv_font_conv 生成, 64KB）
 │   │
 │   ├── app/                                # 🎮 应用层（LVGL GUI + 业务逻辑）
-│   │   ├── app.h                           # 应用控制器头文件
-│   │   ├── app.cpp                         # 应用控制器实现（主页面/设置页面管理 + 分类调度）
-│   │   ├── ui.h                            # LVGL 主界面 UI 头文件
-│   │   ├── ui.cpp                          # LVGL 主界面 UI 实现（布局 + 控件创建）
-│   │   ├── ui_events.h                     # UI 事件回调头文件
-│   │   ├── ui_events.cpp                   # UI 事件回调实现（按钮点击处理）
-│   │   ├── lv_conf.h                       # LVGL 库配置文件（色彩深度/字体/组件开关）
-│   │   ├── lv_port_disp.h                  # LVGL 显示接口移植头文件
-│   │   ├── lv_port_disp.cpp                # LVGL 显示接口移植（disp_flush 适配 LCD 批量写入）
-│   │   ├── lv_port_indev.h                 # LVGL 输入设备接口移植头文件
-│   │   └── lv_port_indev.cpp               # LVGL 输入设备接口移植（触摸驱动适配 LVGL）
+│   │   ├── app.h / app.cpp                 # 应用控制器（主页面/设置页面管理 + 分类调度）
+│   │   ├── ui.h / ui.cpp                   # LVGL 主界面 UI（布局 + 控件创建）
+│   │   ├── ui_events.h / ui_events.cpp     # UI 事件回调（按钮点击处理）
+│   │   ├── lv_conf.h                       # LVGL 库配置（色彩深度/字体/组件开关）
+│   │   ├── lv_port_disp.h / .cpp           # LVGL 显示接口移植（disp_flush → LCD）
+│   │   └── lv_port_indev.h / .cpp          # LVGL 输入设备接口移植（触摸→LVGL）
 │   │
-│   └── process/                            # 🧠 处理模块（AI 推理 + 语音识别）
-│       ├── speech_recognizer.h             # 语音识别模块头文件
-│       ├── speech_recognizer.cpp           # 语音识别模块实现（MFCC 提取 + 模板匹配）
-│       ├── yolo_detector.h                 # 病害分类客户端头文件
-│       └── yolo_detector.cpp               # 病害分类客户端实现（WebSocket + JSON 通信）
+│   ├── process/                            # 🧠 处理模块（AI 推理 + 语音识别）
+│   │   ├── speech_recognizer.h / .cpp      # 语音识别模块（MFCC 提取 + 模板匹配）
+│   │   ├── yolo_detector.h / .cpp          # 病害分类客户端（WebSocket + JSON 通信）
+│   │
+│   └── font.ttf                            # 📌 自定义字体源文件（Noto Sans CJK SC）
 │
-└── .pio/libdeps/esp32-s3-dev/              # 📚 PlatformIO 自动下载的依赖库
-    ├── lvgl/                               # LVGL v8.3.0 嵌入式 GUI 库
-    ├── TFT_eSPI/                           # TFT LCD 驱动库（此处仅做备选）
-    ├── TJpg_Decoder/                       # JPEG 图像解码库
-    ├── SdFat/                              # SD 卡 FAT 文件系统库
-    ├── WebSockets/                         # WebSocket 客户端通信库
-    ├── ArduinoJson/                        # JSON 数据解析库
-    └── esp32-camera/                       # ESP32 摄像头驱动库（espressif 官方）
+├── mp3/                                    # 🔈 语音 TTS 音频文件（SD 卡用）
+│   ├── recog/                              # 病害识别播报语音（43 个病害）
+│   └── system/                             # 系统提示语音（欢迎/错误/超时等）
+│
+└── tools/                                  # 🔧 字体生成与辅助工具
+    ├── gen_font.py                         # lv_font_conv 自动生成脚本
+    ├── symbols_final.txt                   # 字体包含的最终字符集（262字符）
+    ├── all_symbols.txt                     # 提取的全部字符记录
+    └── check_font.py                       # 字体验证脚本
 ```
 
 ---
@@ -543,13 +533,32 @@ static void onWiFiEvent(WiFiEvent_t event) {
 
 ---
 
-#### 📄 `chinese_font.h` — 中文字体点阵
+#### 📄 `cn_font.h` / `cn_font.c` — LVGL 自定义中英文字体
 
-**职责**：存储中文字体的位图点阵数据（UTF-8 编码），供 LCD 显示中文文本。
+**职责**：使用 `lv_font_conv` 工具从字体源文件 (`font.ttf`) 生成的 LVGL 格式字体，包含项目中所有需要用到的中英文和符号字符。
 
-**格式**：每个汉字 16×16 点阵（32 字节）
+**生成方式**：`tools/gen_font.py` 自动扫描源码中所有使用到的字符，调用 `lv_font_conv` 生成。
 
-目前为备用文件，项目实际使用 LVGL 的 Montserrat 西文字体，中文显示暂未使用。
+**规格参数**：
+- **字体源**：Noto Sans CJK SC（字体文件 `font.ttf`）
+- **字号**：12px
+- **BPP**：1（单色位图，最小体积）
+- **文件大小**：63 KB（原 SimSun 16×16 点阵为 1MB+）
+- **包含字符**：262 个字符
+  - 中文汉字 167 个（"三上不个中主二互交件位使保信值..."等）
+  - 英文大写 A-Z（26个）
+  - 英文小写 a-z（26个）
+  - 数字 0-9（10个）
+  - 常用符号：`.,:()%+-*/!` 等
+- **LVGL 变量名**：`cn_font_12`（与 `cn_font.h` 中的 `extern lv_font_t cn_font_12;` 匹配）
+- **字高**：`line_height = 14`，`base_line = 3`
+
+**使用方式**：在 UI 代码中通过 `&cn_font_12` 引用，如：
+```cpp
+lv_obj_set_style_text_font(lbl_yolo, &cn_font_12, 0);
+```
+
+**字符覆盖检查**：包含 "SD"、"WiFi"、"FPS"、"Bat"、"ON"、"OFF" 等所有状态栏用到的字母组合，不会出现方框。
 
 ---
 
