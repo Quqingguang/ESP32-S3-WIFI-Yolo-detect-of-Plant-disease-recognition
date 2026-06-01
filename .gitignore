@@ -8,6 +8,7 @@ compile_commands.json
 .vscode/settings.json
 .vscode/extensions.json
 mp3/
+*.zip
 *.pt
 *.tflite
 tools/font_chars.txt
@@ -19,3 +20,4 @@ person_detect.tflite
 yolov8n.pt
 lib/espressif__esp32-camera/
 lib/espressif__esp_jpeg/
+
