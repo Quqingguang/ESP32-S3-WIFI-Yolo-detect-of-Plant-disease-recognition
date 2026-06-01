@@ -1,6 +1,8 @@
-# SmartCamTFT 项目完整文档
+# SmartCamTFT — ESP32-S3 Smart Camera TFT Terminal
+# SmartCamTFT — 基于 ESP32-S3 的智能摄像头终端
 
-> 基于 ESP32-S3 R8N16 的智能摄像头终端，支持植物病害分类、语音交互、SD 卡存储和 WiFi 联网
+> An ESP32-S3 R8N16-based smart camera terminal with plant disease classification, voice interaction, SD storage, and WiFi connectivity.
+> 基于 ESP32-S3 R8N16 的智能摄像头终端，支持植物病害分类、语音交互、SD 卡存储和 WiFi 联网。
 
 ---
 
