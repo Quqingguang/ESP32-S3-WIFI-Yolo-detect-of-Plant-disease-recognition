@@ -1,19 +1,14 @@
-/*
- * main.cpp - SmartCamTFT 主程序（LVGL封装版）
- * 职责：硬件初始化，摄像头回调，启动AppController
- */
-
-#include "include/SmartCamTFT.h"
-#include "device/lcd_driver.h"
-#include "device/touch_driver.h"
-#include "device/camera_driver.h"
-#include "device/audio_driver.h"
-#include "device/battery_driver.h"
-#include "device/sd_card_driver.h"
-#include "device/wifi_manager.h"
-#include "process/speech_recognizer.h"
-#include "process/yolo_detector.h"
-#include "app/app.h"          // 业务+UI封装
+#include "include/SmartCamTFT.h"// 包含所有头文件，简化 main.cpp 的依赖管理
+#include "device/lcd_driver.h" // LCD 驱动
+#include "device/touch_driver.h"// 触摸屏驱动
+#include "device/camera_driver.h"// 摄像头驱动
+#include "device/audio_driver.h"// 音频驱动
+#include "device/battery_driver.h"// 电池监测驱动
+#include "device/sd_card_driver.h"// SD 卡驱动
+#include "device/wifi_manager.h"// WiFi 连接管理器
+#include "process/speech_recognizer.h"// 语音识别处理
+#include "process/yolo_detector.h"// YOLO 目标检测处理
+#include "app/app.h"         // 应用控制器（UI + 业务逻辑）
 
 // 全局硬件对象
 LCDDriver lcd;
@@ -41,7 +36,7 @@ void onWiFiConnected() {
     yoloDetector.begin(PC_HOST_IP, PC_WS_PORT);
 }
 
-// 启动进度步骤枚举
+// 启动进度步骤枚举(用作启动动画的状态机)
 enum BootStep {
     BOOT_SD = 0,
     BOOT_LCD,
@@ -55,6 +50,7 @@ enum BootStep {
     BOOT_DONE
 };
 
+// 播放启动动画
 static const char* BOOT_LABELS[] = {
     "Mounting SD Card...",
     "Initializing LCD...",
@@ -84,13 +80,12 @@ void bootAnimationTask(BootStep step) {
     const char *label = (step <= BOOT_DONE) ? BOOT_LABELS[step] : "";
     lcd.drawProgressBar(percent, label);
 }
-
+// ==================== 主程序入口 ====================
 void setup() {
     Serial.begin(115200);
     Serial.println("\n=== SmartCamTFT LVGL ===");
 
-    // === SD 卡最先初始化（在 LCD 之前，独占 SPI 总线）===
-    // 注意：此时还没有 LCD 显示，进度显示在串口上
+    // === 由于担心开启屏幕后SD的SPI被占用，所以SD 卡最先初始化
     Serial.println("[Boot] Step 1: Initializing SD Card...");
     bootAnimationTask(BOOT_SD);
     sdCard.begin();
@@ -134,8 +129,8 @@ void setup() {
     // WiFi - 改为非阻塞方式，不等待连接完成
     bootAnimationTask(BOOT_WIFI);
     wifiMgr.setConnectedCallback(onWiFiConnected);
-    wifiMgr.begin();  // 注意：WiFiManager::begin 里仍然有阻塞循环
-    // 我们修改了 WiFiManager 为异步模式，但为安全还是显示进度
+    wifiMgr.begin(); 
+    // WiFiManager 为异步模式，但为安全还是显示进度
     
     // 设置YOLO检测器到app
     bootAnimationTask(BOOT_APP);
@@ -151,26 +146,26 @@ void setup() {
     // 启动摄像头流
     camera.startStreaming();
 
-    // 清屏交给 LVGL
+    // LVGL清屏
     lcd.fillRect(0, 0, 240, 320, 0x0000);
     
     Serial.println("[Main] Ready");
 }
-
+// ==================== 主循环 ====================
 void loop() {
     uint32_t now = millis();
     static uint32_t lastCamUpdate = 0;
 
-    // 摄像头帧率控制 ~8 FPS (125ms)，平衡流畅度与卡顿
-    if (now - lastCamUpdate >= 125) {
+    // 摄像头帧率控制 ~20 FPS (50ms)，平衡流畅度与卡顿
+    if (now - lastCamUpdate >= 50) {
         camera.update();
         lastCamUpdate = now;
     }
 
-    // 触摸更新（高频，但 I2C 自身有速率）
+    // 触摸更新
     touch.update();
 
-    // 低频更新硬件状态（电池 1s、WiFi 等）
+    // 低频后台更新硬件状态（电池 1s、WiFi 等）
     static uint32_t lastHwUpdate = 0;
     if (now - lastHwUpdate >= 250) {
         battery.update();
@@ -184,6 +179,6 @@ void loop() {
     // LVGL 处理（UI 刷新、状态栏更新等）
     app.loop();
 
-    // 短延时让 WDT 运行
+    // 短延时让看门狗运行
     delay(1);
 }

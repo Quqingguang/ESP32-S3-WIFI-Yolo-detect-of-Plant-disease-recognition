@@ -127,7 +127,7 @@ void AppController::updateStatusBar() {
     } else {
         snprintf(buf, sizeof(buf), "摄像头 FPS:%d 电量:%d%%", currentFps, sysStatus.batteryPercent);
     }
-    lv_obj_set_style_text_font(ui_statusLabel, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(ui_statusLabel, &cn_font_12, 0);
     lv_label_set_text(ui_statusLabel, buf);
 }
 
@@ -140,7 +140,7 @@ void AppController::updateResultDisplay() {
     } else {
         snprintf(buf, sizeof(buf), "无结果");
     }
-    lv_obj_set_style_text_font(ui_resultLabel, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(ui_resultLabel, &cn_font_12, 0);
     lv_label_set_text(ui_resultLabel, buf);
 }
 
@@ -176,7 +176,7 @@ void AppController::startYolo() {
     if (!yoloDetector->isConnected()) yoloDetector->begin();
     if (ui_resultLabel) {
         lv_label_set_text(ui_resultLabel, "分类器就绪");
-        lv_obj_set_style_text_font(ui_resultLabel, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_font(ui_resultLabel, &cn_font_12, 0);
     }
     updateStatusBar();
 }
@@ -286,7 +286,7 @@ void AppController::showSettings() {
     lv_label_set_text(bottom, bot);
     lv_obj_align(bottom, LV_ALIGN_BOTTOM_LEFT, 8, -8);
     lv_obj_set_style_text_color(bottom, clr_text, 0);
-    lv_obj_set_style_text_font(bottom, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(bottom, &cn_font_12, 0);
 
     // Exit 按钮
     lv_obj_t *btn_exit = lv_btn_create(scr);
@@ -349,7 +349,7 @@ void AppController::showInfoPage() {
     lv_obj_set_style_bg_color(label, clr_card, 0);
     lv_obj_set_style_bg_opa(label, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(label, 6, 0);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(label, &cn_font_12, 0);
 
     // 返回
     lv_obj_t *btn_back = lv_btn_create(scr);
@@ -404,7 +404,7 @@ void AppController::showSDExplorerPage() {
     lv_obj_set_style_bg_color(txt, clr_card, 0);
     lv_obj_set_style_bg_opa(txt, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_all(txt, 6, 0);
-    lv_obj_set_style_text_font(txt, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(txt, &cn_font_12, 0);
 
     // 返回
     lv_obj_t *btn_back = lv_btn_create(scr);
@@ -540,7 +540,7 @@ void AppController::showWiFiPage() {
         lv_obj_set_style_text_color(status, lv_color_hex(0xF44336), 0);
     }
     lv_obj_align(status, LV_ALIGN_TOP_MID, 0, 32);
-    lv_obj_set_style_text_font(status, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(status, &cn_font_12, 0);
 
     // 三个已知网络按钮
     const char *networks[3] = {"瞿庆光iPhone", "🍔 热点", "StudyIO"};
@@ -565,7 +565,7 @@ void AppController::showWiFiPage() {
         snprintf(buf, sizeof(buf), "%s%s", networks[i], isCur ? " *" : "");
         lv_label_set_text(lbl, buf);
         lv_obj_set_style_text_color(lbl, lv_color_hex(0xFFFFFF), 0);
-        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(lbl, &cn_font_12, 0);
         lv_obj_center(lbl);
 
         // 点击连接

@@ -1,9 +1,3 @@
-/*******************************************************************************
- * Size: 12 px
- * Bpp: 1
- * Opts: --font D:\ProDemo\Final3\src\font.ttf --size 12 --bpp 1 --format lvgl --output D:\ProDemo\Final3\src\device\cn_font.c --symbols 三上不个中主二互交件位使保信值停像光免兼内冲出击函分别制前动区单占卡原取变只可启器回在域堆复头字存实害容就屏已帧常幕庆应底建式当忙态总恢息报择挂按捕据接控提摄播收效数文新方无时明显景有未本析果标栏植模次止正每池流浅浏深灰点热物状率现用电界留病白的目直瞿知示秒突立等签类粉系繁红级线结络统绪缓网置背自色获菜虫览解记设访识语调超载返进连退选透避部都醒重量钮问阈集静面音页项预题颜ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:()%+-*/!  --lv-include lvgl.h --lv-font-name cn_font_12 --no-compress
- ******************************************************************************/
-
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
 #include "lvgl.h"
 #else

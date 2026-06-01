@@ -55,7 +55,7 @@ void ui_init(void) {
     lv_obj_set_style_bg_opa(ui_statusLabel, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_left(ui_statusLabel, 8, 0);
     lv_obj_set_style_pad_top(ui_statusLabel, 6, 0);
-    lv_obj_set_style_text_font(ui_statusLabel, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_font(ui_statusLabel, &cn_font_12, 0);
     disable_scroll(ui_statusLabel);
 
         // YOLO 按钮
@@ -110,7 +110,7 @@ void ui_init(void) {
     lv_label_set_text(ui_resultLabel, "");
     lv_obj_set_style_text_color(ui_resultLabel, CLR_RESULT, 0);
     lv_obj_set_style_text_align(ui_resultLabel, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(ui_resultLabel, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(ui_resultLabel, &cn_font_12, 0);
     disable_scroll(ui_resultLabel);
 
     // 兼容保留

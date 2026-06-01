@@ -23,7 +23,7 @@ static const WiFiNetwork WIFI_NETWORKS[WIFI_NETWORK_COUNT] = {
 };
 
 // ==================== PC 端（YOLO 服务器）配置 ====================
-#define PC_HOST_IP      "192.168.1.6"   // ← PC 的 IP 地址
+#define PC_HOST_IP      "192.168.5.151"   // ← PC 的 IP 地址
 #define PC_WS_PORT      8765
 
 // ==================== WiFi 连接超时 ====================
