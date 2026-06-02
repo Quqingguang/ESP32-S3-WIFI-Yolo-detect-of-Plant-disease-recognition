@@ -48,7 +48,8 @@ D:\ProDemo\Final3\
 │   │   ├── lcd_driver.h / .cpp             # LCD 驱动（ILI9341 + JPEG 显示 + LVGL 接口）
 │   │   ├── touch_driver.h / .cpp           # 触摸驱动（FT6236 I2C 读取 + 手势识别）
 │   │   ├── camera_driver.h / .cpp          # 摄像头驱动（OV2640 帧捕获 + 参数调节）
-│   │   ├── audio_driver.h / .cpp           # 音频驱动（I2S MIC/扬声器 + 语音识别任务）
+│   │   ├── audio_driver.h / .cpp           # 音频驱动（I2S MIC/扬声器 + MP3 播放 + 系统音效）
+│   │   ├── audio_file_sdfat.h              # 自定义 SdFat 文件源（ESP8266Audio 接口兼容）
 │   │   ├── battery_driver.h / .cpp         # 电池驱动（ADC 电压读取 + 百分比计算）
 │   │   ├── sd_card_driver.h / .cpp         # SD 卡驱动（SdFat 独立 SPI + 文件缓存）
 │   │   ├── wifi_manager.h / .cpp           # WiFi 管理器（多热点切换 + 断线重连）
@@ -377,64 +378,107 @@ void setFrameCallback(CameraFrameCallback cb);
 
 ---
 
-#### 📄/📂 `audio_driver.h` / `audio_driver.cpp` — I2S 音频驱动
+#### 📄/📂 `audio_driver.h` / `audio_driver.cpp` — I2S 音频驱动 + MP3 播放
 
 **核心类**：`AudioDriver`
 
 **硬件**：
-- MIC: ICS43434 (数字 MEMS 麦克风, I2S 输出)
-- SPK: MAX98357 (I2S 输入, 3.2W D 类功放)
+- MIC: ICS43434 (数字 MEMS 麦克风, I2S 输出，引脚 DOUT=1)
+- SPK: MAX98357 (I2S 输入, 3.2W D 类功放，引脚 DIN=2)
+- MIC 和 SPK **共用 BCLK=41 和 LRC=42**，通过 I2S 端口切换规避冲突
+
+**MP3 解码引擎**：
+- **库**：ESP8266Audio (earlephilhower/ESP8266Audio@^1.9.7)
+- **解码器**：`AudioGeneratorMP3` (基于 helix MP3 解码库)
+- **I2S 输出**：`AudioOutputI2S` (配置 BCLK=41, LRC=42, DOUT=2, 单声道, 16-bit, 16kHz)
+- **文件读取**：自定义 `AudioFileSourceSdFat`（见 `audio_file_sdfat.h`）
+
+**文件源适配**（`audio_file_sdfat.h`）：  
+由于项目使用 **SdFat 库**（非 Arduino FS），ESP8266Audio 自带的 `AudioFileSourceSDFat` 不兼容。  
+创建了自定义 `AudioFileSourceSdFat` 类，继承自 `AudioFileSource`，内部使用 SdFat 的 `FatFile` 指针：
+```cpp
+class AudioFileSourceSdFat : public AudioFileSource {
+    bool open(const char *path);          // 通过 FatFile::open() 打开
+    uint32_t read(void *data, uint32_t len); // 通过 FatFile::read() 读取
+    bool seek(int32_t pos, int dir);      // 支持 SEEK_SET/SEEK_CUR/SEEK_END
+    bool close();                         // 关闭并释放 FatFile
+    uint32_t getSize();                   // 返回 fileSize()
+    uint32_t getPos();                    // 返回 curPosition()
+};
+```
+
+**系统音效枚举**：
+```cpp
+typedef enum {
+    SOUND_WELCOME,      // WELCOME.mp3 — 开机欢迎音效（延迟2秒播放）
+    SOUND_OK,           // OK.mp3 — 识别到有效唤醒词，进入提问模式
+    SOUND_BACK,         // BACK.mp3 — 退回空闲状态
+    SOUND_BAD,          // BAD.mp3 — 测试指令
+    SOUND_DONKNOW,      // DONKNOW.mp3 — 无法识别的指令
+    SOUND_FAULE,        // FAULE.mp3 — 识别到指令但未找到有效对象
+    SOUND_NOCONTECT,    // NOCONTECT.mp3 — WiFi 已连但 Python 未连接
+    SOUND_NOWIFI,       // NOWIFI.mp3 — 未检测到有效 WiFi 连接
+    SOUND_MAX
+} SystemSound;
+```
 
 | 方法 | 功能 | 实现细节 |
 |------|------|----------|
-| `begin()` | 初始化 I2S | 配置两路 I2S（MIC 为输入，SPK 为输出），共用 BCLK(41) 和 LRC(42) |
-| `startMic()` | 启动麦克风 | 使能 I2S 读取，分配 DMA 缓冲区 |
-| `stopMic()` | 停止麦克风 | 禁用 I2S 读取，释放 DMA |
+| `begin()` | 初始化音频系统 | 创建 `AudioOutputI2S`（设置引脚、增益50%）、`AudioFileSourceSdFat`、`AudioGeneratorMP3` |
+| `startMic()` | 启动麦克风 | 切换 I2S 端口为 MIC 模式（RX），使能读取 |
+| `stopMic()` | 停止麦克风 | 禁用 I2S 读取 |
 | `readMicData(buffer, samples)` | 读取 MIC 音频数据 | 使用 `i2s_read()` 从 I2S 端口读取 PCM 数据 |
-| `startSpeaker()` | 启动扬声器 | 使能 I2S 写入 |
+| `startSpeaker()` | 启动扬声器 | （当前未使用，由 ESP8266Audio 内部管理） |
 | `stopSpeaker()` | 停止扬声器 | 禁用 I2S 写入 |
-| `playData(data, samples)` | 播放音频数据 | 使用 `i2s_write()` 向 I2S 端口写入 PCM 数据 |
-| `playTone(freq, duration_ms)` | 播放单音 | 生成指定频率的正弦波并播放 |
-| `playBeep()` | 播放提示音 | 播放 1kHz 方波，时长 100ms |
-| `startListening()` | 开始语音监听 | 创建 `audioProcessingTask` FreeRTOS 任务 |
-| `stopListening()` | 停止语音监听 | 删除任务 |
-| `speak(text)` | 简单 TTS 播报 | 根据文本内容生成对应频率的提示音序列 |
+| `playData(data, samples)` | 播放音频数据 | （当前未使用） |
+| `playTone(freq, duration_ms)` | 播放单音 | （当前禁用） |
+| `playBeep()` | 播放提示音 | （当前禁用） |
+| `startListening()` | 开始语音监听 | 标记 `listening=true`（录音功能因硬件冲突暂禁用） |
+| `stopListening()` | 停止语音监听 | 停止 MIC，删除任务 |
+| `speak(text)` | 简单 TTS 播报 | 仅在串口打印（TTS 功能暂禁用） |
+| **`playFileFromSD(path)`** | **播放 MP3 文件** | **核心方法**：检查 SD 挂载→停止旧播放→通过 `AudioFileSourceSdFat` 打开→ `AudioGeneratorMP3::begin()` 解码→同步 `loop()` 直到播放完成 |
+| **`playSystemSound(sound)`** | **播放系统音效** | 根据枚举索引播放 `/system/{NAME}.mp3` |
+| **`playRecogResult(class_id, className)`** | **播放识别结果** | 播放 `/recog/{class_id}.mp3` 或 `/recog/{className}.mp3` |
+| **`loadSoundMapping()`** | **加载音频映射表** | 读取 `/recog/mapping.json`（SdFat FatFile），打印日志 |
+| `isPlaying()` | 查询播放状态 | 返回 `playing` 标志 |
+| `stopAll()` | 停止所有音频活动 | 停止 MP3 解码器 + MIC + 扬声器，删除任务 |
 
-**I2S 配置细节**：
-```cpp
-void configureMicI2S() {
-    // I2S 配置为从机接收模式
-    i2s_config_t i2s_config = {
-        .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
-        .sample_rate = I2S_SAMPLE_RATE,     // 16000
-        .bits_per_sample = I2S_BITS_PER_SAMPLE, // 16
-        .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT,
-        .communication_format = I2S_COMM_FORMAT_STAND_I2S,
-        .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-        .dma_buf_count = 4,
-        .dma_buf_len = 256,
-    };
-}
-
-void configureSpkI2S() {
-    // I2S 配置为主机发送模式
-    i2s_config_t i2s_config = {
-        .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
-        .sample_rate = I2S_SAMPLE_RATE,
-        .bits_per_sample = I2S_BITS_PER_SAMPLE,
-        .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT,
-        .communication_format = I2S_COMM_FORMAT_STAND_I2S,
-        .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
-        .dma_buf_count = 4,
-        .dma_buf_len = 256,
-    };
-}
+**MP3 播放流程**（同步阻塞模式）：
+```
+playFileFromSD("/system/OK.mp3")
+  → 检查 SD 卡挂载状态
+  → 检查文件是否存在 (sdCard.exists())
+  → audioSource->open(path)   // AudioFileSourceSdFat 打开 FatFile
+  → audioGen->begin(source, out)  // 启动 helix MP3 解码
+  → while (audioGen->isRunning()) {
+        audioGen->loop();   // 解码并输出到 AudioOutputI2S
+        delay(1);           // 让出 CPU
+    }
+  → 播放完成，关闭文件
 ```
 
-**音频处理任务**：
-- 在 `audioProcessingTask()` 中循环读取 MIC 数据
-- 检测到语音活动（能量 > 阈值）后，将音频数据传给 `SpeechRecognizer`
-- 识别结果通过 `SpeechResultCallback` 回调返回
+**I2S 端口切换逻辑**：
+- MIC 与 SPK 共用 BCLK(41) 和 LRC(42)，不能同时使用
+- 切换 MIC 时：先卸载 SPK 的 I2S 驱动，再安装 MIC 的 I2S 驱动
+- MP3 播放使用 ESP8266Audio 内部 I2S 管理（通过 `AudioOutputI2S`），无需手动配置 I2S
+
+**SD 卡音频文件结构**：
+```
+/system/                   # 系统提示音效（8个 MP3 文件）
+  WELCOME.mp3              # 开机欢迎
+  OK.mp3                   # 确认/进入提问模式
+  BACK.mp3                 # 退回空闲
+  BAD.mp3                  # 测试指令
+  DONKNOW.mp3              # 无法识别指令
+  FAULE.mp3                # 识别失败（未找到对象）
+  NOCONTECT.mp3            # Python 未连接
+  NOWIFI.mp3               # 无 WiFi
+/recog/                    # 病害识别播报（按 class_id 命名）
+  mapping.json             # JSON 类别映射表 [{id, name, index}, ...]
+  0.mp3                    # class_id=0 的播报语音
+  1.mp3                    # class_id=1 的播报语音
+  ...
+```
 
 ---
 
@@ -570,4 +614,344 @@ lv_obj_set_style_text_font(lbl_yolo, &cn_font_12, 0);
 
 **核心类**：`AppController`
 
-这是整个项目的**
+这是整个项目的 **业务逻辑调度中心**，管理主界面显示、设置菜单、YOLO 分类触发、以及**三态状态机**。
+
+##### 三态状态机
+
+系统设计了三个运行模式，通过 `SystemState` 枚举管理：
+
+```cpp
+typedef enum {
+    STATE_IDLE = 0,       // 空闲模式：开机默认，摄像头预览 + 系统设置
+    STATE_QUESTION,       // 提问模式：语音唤醒后监听，检测指令后切换
+    STATE_RECOGNIZE       // 识别模式：发送帧到 Python 进行 YOLO 分类
+} SystemState;
+```
+
+**状态切换流程**：
+
+```
+开机 → STATE_IDLE
+         │
+         ├── 触摸进入设置 → 设置页面（30秒超时返回）
+         │
+         ├── 语音唤醒(onWakeWordDetected) → STATE_QUESTION
+         │                                       │
+         │                                       ├── 语音识别到"识别"/"这是什么" → STATE_RECOGNIZE
+         │                                       │
+         │                                       ├── 语音识别到"你好"/"帮助" → 显示指令
+         │                                       │
+         │                                       ├── 未知指令 → 播放 DONKNOW 音效
+         │                                       │
+         │                                       └── 30秒无活动超时 → 播放 BACK 音效 → STATE_IDLE
+         │
+         └── 识别按钮/语音触发(onRecognizeTriggered) → STATE_RECOGNIZE
+                                                         │
+                                                         ├── 10秒内收到 onRecognitionComplete → 播报结果
+                                                         │   └── 30秒无活动 → 播放 BACK → STATE_IDLE
+                                                         │
+                                                         ├── 10秒超时(onRecognitionTimeout) → 播放 FAULE → STATE_IDLE
+                                                         │
+                                                         ├── WiFi 未连接 → 播放 NOWIFI 音效
+                                                         │
+                                                         └── Python 未连接 → 播放 NOCONTECT 音效
+```
+
+**状态机关键方法**：
+
+| 方法 | 触发时机 | 功能 |
+|------|----------|------|
+| `setState(newState)` | 内部调用 | 切换状态，记录时间，更新状态栏和 UI 提示文字 |
+| `resetActivityTimer()` | 触摸/语音活动 | 重置 `lastActivityTime`，防止超时误判 |
+| `enterIdleState()` | 返回空闲 | 停止 YOLO，清除等待标志 |
+| `enterQuestionState()` | 语音唤醒 | 确保摄像头运行，停止 YOLO，播放 OK 音效 |
+| `enterRecognizeState()` | 识别触发 | 启动 YOLO，检查 WiFi/Python 连接状态，播放 NOCONTECT/NOWIFI |
+| `onWakeWordDetected()` | 语音模块回调 | 空闲模式 → 进入提问模式 |
+| `onRecognizeTriggered()` | 按钮/语音指令 | 非识别模式 → 进入识别模式 |
+| `onQuestionResult(text)` | 语音识别结果 | 解析指令关键词，切换状态或播放音效 |
+| `onRecognitionComplete(result)` | Python 返回结果 | 播放识别 MP3、更新 UI、语音播报 |
+| `onRecognitionTimeout()` | 10秒超时 | 显示超时提示 |
+| `onNoActivityTimeout()` | 30秒无操作 | 播放 BACK 音效，回到空闲 |
+
+**`loop()` 中的状态机逻辑**：
+```cpp
+void AppController::loop() {
+    uint32_t now = millis();
+    switch (currentState) {
+        case STATE_QUESTION:
+            if (now - lastActivityTime > ACTIVITY_TIMEOUT_MS) {
+                audio.playSystemSound(SOUND_BACK);
+                setState(STATE_IDLE);
+            }
+            break;
+        case STATE_RECOGNIZE:
+            if (waitingForRecogResult) {
+                if (now - stateEnterTime > RECOGNIZE_TIMEOUT_MS) {
+                    audio.playSystemSound(SOUND_FAULE);
+                    onRecognitionTimeout();
+                    setState(STATE_IDLE);
+                }
+            } else {
+                if (now - lastActivityTime > ACTIVITY_TIMEOUT_MS) {
+                    audio.playSystemSound(SOUND_BACK);
+                    setState(STATE_IDLE);
+                }
+            }
+            break;
+    }
+}
+```
+
+##### 主要功能方法
+
+| 方法 | 功能 | 实现细节 |
+|------|------|----------|
+| `setup()` | 应用初始化 | 获取 UI 控件指针，设置初始状态 `STATE_IDLE`，加载音频映射表，播放欢迎音效（延迟2秒） |
+| `loop()` | 主循环 | LVGL 任务处理 → 状态机逻辑 → 识别结果处理 → Setup 超时处理 |
+| `onCameraFrame(fb)` | 摄像头帧回调 | 显示到 LCD → 如果 YOLO 激活且间隔足够，发送帧到 Python |
+| `onClassifyResult(result)` | 分类结果回调 | 更新 `currentResult`，设置 `hasNewResult` 标志 |
+| `startYolo()` | 启动 YOLO | 连接 WebSocket，开始周期性发送帧 |
+| `stopYolo()` | 停止 YOLO | 关闭 WebSocket 连接 |
+| `cycleVoiceMode()` | 切换语音模式 | 0=静音, 1=语音播报（带60秒定时恢复） |
+| `showSettings()` | 显示设置菜单 | 进入设置页面，记录进入时间用于超时 |
+| `returnToMain()` | 返回主界面 | 关闭设置页面，恢复摄像头预览 |
+
+##### 设置菜单（4个子页面）
+
+| 页面 | 功能 | 内容 |
+|------|------|------|
+| **信息** (`showInfoPage`) | 系统信息 | SD 卡容量、WiFi IP、电池状态、堆内存、固件版本 |
+| **SD 卡浏览** (`showSDExplorerPage`) | 文件管理 | 从缓存列出根目录文件，支持翻页查看 |
+| **主题** (`showThemePage`) | 颜色主题 | 亮色/暗色切换，实时应用主题颜色 |
+| **WiFi** (`showWiFiPage`) | 网络管理 | 显示当前连接状态，列出3个已知网络（从 `wifi_config.h` 读取 SSID 名称），点击切换 |
+
+
+### 2.5 src/process/ 处理模块
+
+#### 📄/📂 `speech_recognizer.h` / `speech_recognizer.cpp` — 语音识别模块
+
+**核心类**：`SpeechRecognizer`
+
+**职责**：从 I2S MIC 获取音频，提取 MFCC 特征，与预定义的唤醒词/指令模板进行 DTW 匹配，识别后回调。
+
+**识别流程**：
+```
+AudioDriver::readMicData()
+  → 能量检测（VAD，阈值 > 500）
+  → 缓存音频片段（每帧256采样点）
+  → 静音检测（连续100帧静音 = 语音结束）
+  → MFCC 特征提取（12维 MFCC + 1维能量）
+  → DTW 模板匹配（与预设的唤醒词/指令模板比较）
+  → 回调通知结果
+```
+
+#### 📄/📂 `yolo_detector.h` / `yolo_detector.cpp` — YOLO 病害分类客户端
+
+**核心类**：`YoloDetector`
+
+**通信方式**：WebSocket Client → PC 端 WebSocket Server（Python YOLO 推理服务器）
+
+**协议**：JSON 文本 + JPEG Base64 编码
+
+| 命令 | 方向 | 数据格式 |
+|------|------|----------|
+| `{"cmd":"classify", "image":"<base64_jpeg>"}` | ESP → PC | 发送摄像头 JPEG 帧（Base64 编码） |
+| `{"cmd":"result", "class_id":N, "class_name":"...", "confidence":0.XX}` | PC → ESP | 返回分类结果（ID / 名称 / 置信度） |
+
+**连接流程**：
+```
+WiFi 已连接 → WebSocket connect to ws://192.168.5.151:8765
+  → 发送认证: {"cmd":"hello", "device":"SmartCamTFT"}
+  → 等待回复
+  → 连接成功，可发送 classify 请求
+```
+
+**关键配置**：
+```cpp
+#define PC_HOST_IP      "192.168.5.151"
+#define PC_WS_PORT      8765
+#define IMAGE_QUALITY   15       // JPEG 压缩质量（越小越快）
+#define SEND_INTERVAL   200      // 发送间隔 200ms
+```
+
+
+## 3. 驱动外设的详细方式
+
+### 3.1 SPI 总线分时复用
+
+LCD (ILI9341) 和 SD 卡共用物理 SPI 引脚，但通过不同 SPI 控制器和 CS 引脚实现分时复用：
+
+| 外设 | SPI 控制器 | CS 引脚 | 使用库 |
+|------|-----------|---------|--------|
+| LCD | HSPI (VSPI) | GPIO10 | Adafruit_ILI9341 (硬件 SPI) |
+| SD 卡 | FSPI (独立) | GPIO21 | SdFat (DEDICATED_SPI) |
+
+**操作时序**：
+```
+LCD 操作时：保持 SD_CS=HIGH（SD 忽略 SPI）
+SD 操作时：确保 LCD_CS=HIGH（LCD 忽略 SPI），同时 LCD 处于非 DMA 刷新状态
+```
+
+### 3.2 I2S 音频切换
+
+MIC (ICS43434) 与 SPK (MAX98357) 共用 BCKL(41) 和 LRC(42)，使用不同的 data 引脚（DOUT=1 / DIN=2）。
+
+**切换逻辑**：使用前需先卸载另一设备的 I2S 驱动 → 延迟 10ms → 安装目标设备的 I2S 驱动。
+
+> **当前状态**：MP3 播放使用 ESP8266Audio 库（`AudioOutputI2S`），其内部管理 I2S 驱动，无需手动切换。MIC 录音功能因硬件冲突暂禁用。
+
+### 3.3 摄像头帧处理流水线
+
+```
+OV5640 传感器 → esp32-camera 驱动 → JPEG 帧
+  ├── → LCD 显示（TJpg_Decoder 解码绘制在 240×176 区域）
+  ├── → YOLO 分类（Base64 编码 → WebSocket → Python 服务器）
+  └── → SD 卡保存（可选，SdFat 写入 /photos/ 目录）
+```
+
+帧回调在 `main.cpp` 的 `onCameraFrame()` 中分发，帧率约 10-15 FPS（HQVGA, JPEG Q=15）。
+
+### 3.4 LVGL 与摄像头叠加显示
+
+屏幕分为三个区域：
+
+```
++---------------------------+
+| 状态栏 0-30px (LVGL 绘制) |
++---------------------------+
+|                           |
+| 摄像头画面 30-206px       |
+| (TJpg_Decoder 显示 JPEG) |
+|                           |
++---------------------------+
+| 底部控件 206-320px        |
+| (LVGL 绘制)              |
++---------------------------+
+```
+
+- 正常模式：`g_allowFullScreen=false`，LVGL 只绘制状态栏和底部区域
+- 设置模式：`g_allowFullScreen=true`，LVGL 绘制全屏（会盖住摄像头画面）
+
+
+## 4. 已实现的核心功能
+
+### 4.1 摄像头预览
+- OV5640 传感器驱动（HQVGA 240×176, JPEG Q=15）
+- 实时帧率显示（状态栏 FPS）
+- 支持亮度/对比度/饱和度/曝光等参数调节
+
+### 4.2 YOLO 病害分类
+- 通过 WebSocket 连接 PC 端 Python 服务器
+- 摄像头 JPEG 帧 Base64 编码传输
+- 显示分类结果（名称 + 置信度百分比）
+- 多媒体播报（播放对应 MP3 + 语音播报文字）
+
+### 4.3 语音交互（三态状态机）
+- **空闲模式**：摄像头预览 + 系统设置
+- **提问模式**：语音唤醒 → 监听语音指令
+- **识别模式**：发送帧到 Python 分类 → 播报结果
+- 30秒无操作自动超时退回空闲模式
+- 10秒识别超时检测
+
+### 4.4 MP3 音效播放
+- 开机欢迎音效（延迟2秒播放）
+- 8种系统提示音效（OK/BACK/DONKNOW/FAULE/NOWIFI/NOCONTECT 等）
+- 按 class_id 播放识别结果播报
+- 基于 ESP8266Audio 库 + helix MP3 解码器
+- 自定义 SdFat 文件源适配
+
+### 4.5 WiFi 多网络管理
+- 预设 3 个已知网络，按优先级自动连接
+- 断线自动重连（每10秒尝试，3次失败后重新扫描）
+- 设置页面实时显示/切换 WiFi
+
+### 4.6 触摸 UI
+- FT6236 I2C 触摸（支持点击、拖动、长按手势）
+- LVGL 驱动完整 GUI
+- 4个设置子页面（信息、SD 浏览、主题、WiFi）
+- 30秒设置页面超时自动返回
+
+### 4.7 SD 卡存储
+- 基于 SdFat 库（与 LCD 分时复用 SPI 总线）
+- 文件缓存机制避免 SPI 冲突
+- 支持保存摄像头照片到 `/photos/` 目录
+- 读取 `/system/` 和 `/recog/` 目录下的 MP3 音频文件
+
+### 4.8 电池检测
+- ADC 读取电池电压
+- 百分比计算（线性映射）
+- 低电量阈值告警（<20%）
+
+### 4.9 主题切换
+- 亮色/暗色双主题
+- 实时切换，无需重启
+
+
+## 5. 依赖库与编译配置
+
+### 5.1 PlatformIO 依赖库 (`platformio.ini`)
+
+```ini
+[env:esp32-s3-dev]
+platform = espressif32
+board = freenove_esp32_s3_wroom
+framework = arduino
+
+lib_deps =
+    adafruit/Adafruit ILI9341@^1.6.3
+    adafruit/Adafruit GFX Library@^1.12.6
+    bodmer/TJpg_Decoder@^1.1.0
+    bblanchon/ArduinoJson@^6.21.3
+    lvgl/lvgl@^8.3.0
+    greiman/SdFat@^2.2.2
+    earlephilhower/ESP8266Audio@^1.9.7    # MP3 解码 + I2S 输出
+    links2004/WebSockets@^2.7.3            # WebSocket 客户端（YOLO 通信）
+
+lib_ldf_mode = deep
+board_build.custom_stack_size = 32768
+board_build.custom_heap_size = 16777216
+```
+
+### 5.2 硬件需求
+
+| 组件 | 型号 | 数量 |
+|------|------|------|
+| 主控 | ESP32-S3 N16R8 (16MB Flash, 8MB PSRAM) | 1 |
+| 屏幕 | ILI9341 320×240 SPI TFT | 1 |
+| 摄像头 | OV5640 (500万像素, DVP 接口) | 1 |
+| 麦克风 | ICS43434 (数字 MEMS, I2S 输出) | 1 |
+| 功放 | MAX98357 (I2S 输入, 3.2W) | 1 |
+| 扬声器 | 8Ω / 4Ω 3W 喇叭 | 1 |
+| 触摸 | FT6236 (电容触摸, I2C) | 1 |
+| SD 卡 | MicroSD (SPI 模式) | 1 |
+| 电池 | 3.7V 锂电池 | 1 |
+
+### 5.3 固件大小
+
+编译输出：
+- **Flash**: ~42.8% (1,345,705 bytes / 3,145,728 bytes)
+- **RAM**: ~39.1% (128,016 bytes / 327,680 bytes)
+
+### 5.4 开发环境
+
+- **IDE**: PlatformIO (VS Code 扩展)
+- **编译器**: xtensa-esp32s3-elf-gcc (8.4.0)
+- **框架**: Arduino ESP32 (3.0.x)
+- **LVGL**: 8.3.0
+
+### 5.5 引脚占用汇总
+
+| 功能 | 引脚 | 复用注意事项 |
+|------|------|-------------|
+| LCD SPI | MISO=13, MOSI=11, SCLK=12, CS=10, DC=9 | 与 SD 卡共用物理 SPI 线 |
+| SD SPI | MISO=13, MOSI=11, SCLK=12, CS=21 | 独立 CS，独立 FSPI 控制器 |
+| I2S Audio | BCLK=41, LRC=42, SPK_DIN=2, MIC_DOUT=1 | MIC/SPK 共用时钟 |
+| I2C Touch | SDA=39, SCL=38 | 400kHz |
+| Camera DVP | Y2-9, VSYNC, HREF, PCLK, XCLK, SIOD, SIOC | 16 条线 |
+| Battery ADC | GPIO14 | 12-bit, 1.5V 参考 |
+
+
+
+> **文档版本**: v2.0  
+> **最后更新**: 2026年6月  
+> **项目状态**: 开发中 (核心功能已完成)
